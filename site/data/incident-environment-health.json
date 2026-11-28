@@ -2,8 +2,8 @@
   "schema_version": 1,
   "status": "HEALTHY",
   "reason": null,
-  "checked_at": "2026-11-27T22:28:37.749957+00:00",
-  "last_successful_at": "2026-11-27T22:28:36.535485+00:00",
+  "checked_at": "2026-11-28T21:30:07.616717+00:00",
+  "last_successful_at": "2026-11-28T21:30:06.783488+00:00",
   "retained_coverage_end": "2026-11-26",
   "source": {
     "coverage_start": "2025-11-27",
