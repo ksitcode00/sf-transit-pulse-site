@@ -143,3 +143,62 @@ def test_redirect_never_downgrades_an_authenticated_https_request():
     with pytest.raises(RuntimeError, match='insecure'):
         downloader.ArtifactRedirectHandler().redirect_request(
             request, None, 302, 'Found', {}, 'http://storage.example/archive')
+
+
+def _zip_bytes(entries: dict[str, bytes]) -> bytes:
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, 'w') as bundle:
+        for name, data in entries.items():
+            bundle.writestr(name, data)
+    return stream.getvalue()
+
+
+def test_zero_parquet_artifact_is_skipped_while_valid_days_succeed(tmp_path, monkeypatch):
+    monkeypatch.setenv('GITHUB_REPOSITORY', 'example/test')
+    monkeypatch.setenv('GITHUB_TOKEN', 'test-only-token')
+    output = tmp_path / 'outputs'
+    monkeypatch.setenv('GITHUB_OUTPUT', str(output))
+    folder = tmp_path / 'predictions'
+    monkeypatch.setattr('sys.argv', ['download_eta_artifacts.py', '--month', '2026-09', '--output-dir', str(folder)])
+    monkeypatch.setattr(downloader, 'github_json', lambda *args: {'artifacts': [
+        {'name': 'sf-transit-eta-snapshots-2026-09-16', 'id': 101, 'expired': False, 'archive_download_url': 'https://api.github.com/empty'},
+        {'name': 'sf-transit-eta-snapshots-2026-09-17', 'id': 102, 'expired': False, 'archive_download_url': 'https://api.github.com/valid'},
+    ]})
+    empty_zip = _zip_bytes({'eta_snapshots_manifest_2026-09-16.json': b'{}'})
+    valid_zip = _zip_bytes({'eta_snapshots_raw_2026-09-17.parquet': b'PAR1validPAR1'})
+    monkeypatch.setattr(downloader, 'download_bytes', lambda url, _token: empty_zip if url.endswith('/empty') else valid_zip)
+
+    assert downloader.main() == 0
+    assert not (folder / 'eta_snapshots_raw_2026-09-16.parquet').exists()
+    assert (folder / 'eta_snapshots_raw_2026-09-17.parquet').read_bytes() == b'PAR1validPAR1'
+    manifest = json.loads((folder / 'eta_prediction_artifacts_2026-09.json').read_text())
+    assert manifest['daily_artifacts_downloaded'] == 1
+    assert manifest['days'][0]['service_date'] == '2026-09-17'
+    assert manifest['skipped_empty_artifacts'] == [{
+        'service_date': '2026-09-16',
+        'artifact_id': 101,
+        'artifact_name': 'sf-transit-eta-snapshots-2026-09-16',
+        'reason': 'no_parquet_files',
+    }]
+    assert output.read_text() == 'has_data=true\n'
+
+
+@pytest.mark.parametrize(('allow_missing', 'expected_exit'), [(True, 0), (False, 1)])
+def test_all_zero_parquet_artifacts_report_no_data(tmp_path, monkeypatch, allow_missing, expected_exit):
+    monkeypatch.setenv('GITHUB_REPOSITORY', 'example/test')
+    monkeypatch.setenv('GITHUB_TOKEN', 'test-only-token')
+    output = tmp_path / 'outputs'
+    monkeypatch.setenv('GITHUB_OUTPUT', str(output))
+    folder = tmp_path / 'predictions'
+    argv = ['download_eta_artifacts.py', '--month', '2026-09', '--output-dir', str(folder)]
+    if allow_missing:
+        argv.append('--allow-missing')
+    monkeypatch.setattr('sys.argv', argv)
+    monkeypatch.setattr(downloader, 'github_json', lambda *args: {'artifacts': [
+        {'name': 'sf-transit-eta-snapshots-2026-09-16', 'id': 101, 'expired': False, 'archive_download_url': 'https://api.github.com/empty'},
+    ]})
+    empty_zip = _zip_bytes({'eta_snapshots_manifest_2026-09-16.json': b'{}'})
+    monkeypatch.setattr(downloader, 'download_bytes', lambda *_args: empty_zip)
+
+    assert downloader.main() == expected_exit
+    assert output.read_text() == 'has_data=false\n'

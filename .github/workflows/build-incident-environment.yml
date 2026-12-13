@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: main
-          fetch-depth: 0
+          fetch-depth: 20
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
@@ -64,14 +64,4 @@ jobs:
             exit 0
           fi
           git commit -m "data: update incident environment history"
-          for attempt in 1 2 3; do
-            git fetch origin main
-            if ! git rebase origin/main; then
-              git rebase --abort
-              exit 1
-            fi
-            if git push origin HEAD:main; then
-              exit 0
-            fi
-          done
-          exit 1
+          bash scripts/push_data_commit.sh

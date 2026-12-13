@@ -26,10 +26,10 @@ jobs:
     timeout-minutes: 8
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
@@ -42,6 +42,7 @@ jobs:
       - name: Verify browser JavaScript
         run: |
           node --check site/app.js
+          node --check site/live-data.js
           node --check site/analytics/analytics.js
           node --check site/analytics/traffic-safety.mjs
           node --check site/analytics/incident-environment.mjs

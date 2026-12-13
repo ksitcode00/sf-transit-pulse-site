@@ -118,3 +118,47 @@ esac
     assert result.returncode == expected_exit, result.stderr
     assert calls.read_text().splitlines() == ["push"] * expected_pushes + (["rest"] if uses_rest else [])
     assert result.stderr.count(rejection.splitlines()[0]) == 1
+
+
+def test_shallow_clone_preserves_concurrent_commits_on_origin_main() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        remote = root / "remote.git"
+        seed = root / "seed"
+        bot = root / "bot"
+        other = root / "other"
+        verification = root / "verification"
+
+        git("init", "--bare", str(remote), cwd=root)
+        git("clone", str(remote), str(seed), cwd=root)
+        git("config", "user.name", "Test Bot", cwd=seed)
+        git("config", "user.email", "test@example.com", cwd=seed)
+        (seed / "site" / "data").mkdir(parents=True)
+        (seed / "site" / "data" / "live-transit.json").write_text("old snapshot\n")
+        (seed / "site" / "index.html").write_text("old UI\n")
+        git("add", ".", cwd=seed)
+        git("commit", "-m", "initial", cwd=seed)
+        git("branch", "-M", "main", cwd=seed)
+        git("push", "origin", "main", cwd=seed)
+
+        remote_url = f"file://{remote}"
+        for checkout in (bot, other):
+            git("clone", "--depth=20", "--branch", "main", remote_url, str(checkout), cwd=root)
+            git("config", "user.name", "Test Bot", cwd=checkout)
+            git("config", "user.email", "test@example.com", cwd=checkout)
+
+        (bot / "site" / "data" / "live-transit.json").write_text("new snapshot\n")
+        git("add", "site/data/live-transit.json", cwd=bot)
+        git("commit", "-m", "refresh", cwd=bot)
+
+        (other / "site" / "index.html").write_text("concurrent UI\n")
+        git("add", "site/index.html", cwd=other)
+        git("commit", "-m", "UI update", cwd=other)
+        git("push", "origin", "HEAD:main", cwd=other)
+
+        result = subprocess.run(["bash", str(PUBLISH_SCRIPT)], cwd=bot, capture_output=True, text=True)
+        assert result.returncode == 0, result.stdout + result.stderr
+
+        git("clone", "--branch", "main", remote_url, str(verification), cwd=root)
+        assert (verification / "site" / "data" / "live-transit.json").read_text() == "new snapshot\n"
+        assert (verification / "site" / "index.html").read_text() == "concurrent UI\n"

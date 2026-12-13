@@ -54,7 +54,7 @@ jobs:
             echo "Construction map snapshot is unchanged."
           else
             git commit -m "data: publish construction exposure snapshot"
-            bash scripts/push_refresh_snapshot.sh
+            bash scripts/push_data_commit.sh
           fi
 
       - name: Upload Tableau Feature 5 data package

@@ -159,12 +159,27 @@ def main() -> int:
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     downloaded = []
+    skipped_empty = []
     for service_date, artifact in sorted(selected.items()):
         archive = download_bytes(str(artifact["archive_download_url"]), token)
         with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
             parquet_members = [
                 member for member in bundle.namelist() if member.endswith(".parquet")
             ]
+            if len(parquet_members) == 0:
+                print(
+                    f"Skipping {artifact['name']}: contains 0 Parquet files",
+                    file=sys.stderr,
+                )
+                skipped_empty.append(
+                    {
+                        "service_date": service_date,
+                        "artifact_id": artifact.get("id"),
+                        "artifact_name": artifact.get("name"),
+                        "reason": "no_parquet_files",
+                    }
+                )
+                continue
             if len(parquet_members) != 1:
                 raise RuntimeError(
                     f"Artifact {artifact['name']} contains {len(parquet_members)} Parquet files"
@@ -180,11 +195,20 @@ def main() -> int:
                 }
             )
 
-    manifest = {
+    if not downloaded:
+        if os.environ.get("GITHUB_OUTPUT"):
+            with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+                handle.write("has_data=false\n")
+        print(f"No non-empty daily ETA artifacts found for {month}", file=sys.stderr)
+        return 0 if args.allow_missing else 1
+
+    manifest: dict[str, Any] = {
         "month": month,
         "daily_artifacts_downloaded": len(downloaded),
         "days": downloaded,
     }
+    if skipped_empty:
+        manifest["skipped_empty_artifacts"] = skipped_empty
     (output_dir / f"eta_prediction_artifacts_{month}.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )

@@ -24,13 +24,13 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Check out complete prediction history
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: main
-          fetch-depth: 0
+          fetch-depth: 1
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
@@ -57,6 +57,17 @@ jobs:
               handle.write(f"service_date={service_date}\n")
           PY
 
+      - name: Fetch prediction history window
+        env:
+          SERVICE_DATE: ${{ steps.period.outputs.service_date }}
+        run: |
+          SINCE_DATE=$(python -c '
+          import datetime, os
+          d = datetime.date.fromisoformat(os.environ["SERVICE_DATE"]) - datetime.timedelta(days=2)
+          print(d.isoformat())
+          ')
+          git fetch --shallow-since="${SINCE_DATE}T00:00:00Z" origin main || git fetch --unshallow origin main
+
       - name: Export immutable prediction snapshots
         run: >-
           python scripts/export_eta_snapshots.py
@@ -64,7 +75,7 @@ jobs:
           --output-dir eta-output
 
       - name: Upload Tableau-ready daily prediction archive
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: sf-transit-eta-snapshots-${{ steps.period.outputs.service_date }}
           path: eta-output/
