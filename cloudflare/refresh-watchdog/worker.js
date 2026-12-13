@@ -122,16 +122,21 @@ async function mirrorDataFile(env, filename, payload, raw) {
   await env.LIVE_DATA.put(filename, raw, {metadata: {checked_at: checkedAt}});
 }
 
-async function mirrorContextFiles(env, scheduledTime) {
+async function mirrorContextFiles(env, scheduledTime, snapshot) {
   if (!env.LIVE_DATA) return;
-  const date = new Date(scheduledTime);
-  const minute = date.getUTCMinutes();
-  const files = [];
-  if (minute % 15 === 1) files.push("alerts-roads.json");
-  if (minute % 30 === 1) files.push("parking-context.json");
-  if (date.getUTCHours() === 1 && minute === 1) files.push("safety-context.json");
-  for (const filename of files) {
+  const sourceStatus = snapshot?.meta?.source_status || {};
+  const expected = [
+    ["alerts-roads.json", sourceStatus.alerts?.checked_at || sourceStatus.roads?.checked_at],
+    ["parking-context.json", sourceStatus.parking?.checked_at],
+    ["safety-context.json", sourceStatus.safety?.checked_at]
+  ];
+  for (const [filename, expectedAt] of expected) {
+    const expectedEpoch = parseEpoch(expectedAt);
+    if (expectedEpoch === null) continue;
     try {
+      const previous = await env.LIVE_DATA.getWithMetadata(filename, "text");
+      const previousEpoch = parseEpoch(previous?.metadata?.checked_at) ?? -Infinity;
+      if (expectedEpoch <= previousEpoch) continue;
       const response = await fetch(`${RAW_SNAPSHOT_URL.replace("live-transit.json", filename)}?t=${scheduledTime}`, {
         headers: {"Cache-Control": "no-cache"}
       });
@@ -248,7 +253,7 @@ async function checkAndRecover(env, scheduledTime) {
   const snapshot = JSON.parse(raw);
   try {
     await mirrorDataFile(env, "live-transit.json", snapshot, raw);
-    await mirrorContextFiles(env, scheduledTime);
+    await mirrorContextFiles(env, scheduledTime, snapshot);
   } catch (error) {
     // A Cloudflare storage failure must not prevent the existing refresh watchdog.
     console.error("Transit data mirror failed:", String(error));

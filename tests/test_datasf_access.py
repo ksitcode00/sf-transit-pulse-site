@@ -67,3 +67,45 @@ def test_public_parking_reader_advances_pages_without_exceeding_total_limit(monk
     assert [row['parking_space_id'] for row in result] == ['1','2','3']
     assert queries == ['SELECT parking_space_id ORDER BY parking_space_id LIMIT 2 OFFSET 0',
                        'SELECT parking_space_id ORDER BY parking_space_id LIMIT 1 OFFSET 2']
+
+
+def test_load_parking_inventory_selects_row_id_and_handles_v2_omitted_space_id(tmp_path, monkeypatch):
+    from scripts import refresh_data as refresh
+
+    queries = []
+
+    def fake_records(dataset, query, size, max_pages):
+        queries.append(query)
+        return [
+            {
+                ":id": "row-abc",
+                "post_id": "203-03650",
+                "latitude": "37.782856",
+                "longitude": "-122.397619",
+                "street_num": "365",
+                "street_name": "03RD ST",
+                "active_meter_flag": "M",
+                "on_offstreet_type": "ON",
+            },
+            {
+                "post_id": "701-09220",
+                "latitude": "37.784530",
+                "longitude": "-122.420986",
+                "street_num": "922",
+                "street_name": "VAN NESS AVE",
+                "active_meter_flag": "P",
+                "on_offstreet_type": "ON",
+            },
+        ]
+
+    inventory_file = tmp_path / "parking-inventory.json"
+    monkeypatch.setattr(refresh, "PARKING_INVENTORY_PATH", inventory_file)
+    monkeypatch.setattr(refresh, "datasf_records", fake_records)
+
+    meters = refresh.load_parking_inventory()
+
+    assert len(queries) == 1
+    assert ":id" in queries[0]
+    assert len(meters) == 2
+    assert meters[0]["parking_space_id"] == "row-abc"
+    assert meters[1]["parking_space_id"] == "70109220@37.784530,-122.420986"

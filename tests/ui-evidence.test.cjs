@@ -93,3 +93,8 @@ test("nearby stops include an on-page location map", () => {
   assert.match(app, /function renderNearbyMap/);
   assert.match(css, /#nearby-map\s*\{/);
 });
+
+test("context loader accepts slightly lagged valid context files and syncs their source_status", () => {
+  assert.doesNotMatch(app, /has not caught up with the transit snapshot/);
+  assert.match(app, /if \(payload\.source_status\?\.\[name\]\)\s*\{\s*merged\.meta\.source_status\[name\] = payload\.source_status\[name\];/);
+});

@@ -2423,13 +2423,6 @@ async function loadPublicSnapshot(cacheBuster, {includeSafety = safetyContextLoa
   // a failed context load keeps the previous browser copy with an explicit status.
   const loaded = await Promise.allSettled(due.map(async piece => {
     const payload = await window.SFTransitData.fetchPublicJson(piece.path, `data/${piece.path}`, {cacheBuster});
-    for (const name of piece.names) {
-      const expected = core.meta?.source_status?.[name]?.checked_at;
-      const received = payload.source_status?.[name]?.checked_at;
-      if (expected && received && expected !== received) {
-        throw new Error(`${piece.path} has not caught up with the transit snapshot`);
-      }
-    }
     return {piece, payload};
   }));
   loaded.forEach((result, index) => {
@@ -2437,6 +2430,11 @@ async function loadPublicSnapshot(cacheBuster, {includeSafety = safetyContextLoa
     if (result.status === "fulfilled") {
       const {payload} = result.value;
       for (const field of piece.fields) merged[field] = payload[field] ?? merged[field];
+      for (const name of piece.names) {
+        if (payload.source_status?.[name]) {
+          merged.meta.source_status[name] = payload.source_status[name];
+        }
+      }
       if (piece.path === "safety-context.json") safetyContextLoaded = true;
       return;
     }

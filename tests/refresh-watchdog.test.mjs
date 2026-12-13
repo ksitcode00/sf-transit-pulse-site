@@ -146,3 +146,61 @@ test("public data endpoint rejects other origins and never exposes GitHub creden
   assert.equal(response.status, 403);
   assert.doesNotMatch(await response.text(), /private-token/);
 });
+
+test("context files mirror immediately when live-transit reports newer checked_at and skip unchanged ticks", async () => {
+  const originalFetch = globalThis.fetch;
+  const stored = new Map();
+  const fetched = [];
+  const env = {
+    GITHUB_WORKFLOW_TOKEN: "test-token",
+    LIVE_DATA: {
+      async getWithMetadata(key) { return {value: stored.get(key)?.value ?? null, metadata: stored.get(key)?.metadata ?? null}; },
+      async get(key) { return stored.get(key)?.value ?? null; },
+      async put(key, value, options) { stored.set(key, {value, metadata: options.metadata}); }
+    }
+  };
+  const livePayload = {
+    meta: {
+      generated_at: "2026-12-13T05:05:00Z",
+      source_status: {
+        transit: {status: "live", observed_at: "2026-12-13T05:04:59Z"},
+        alerts: {status: "refreshed", checked_at: "2026-12-13T05:05:00Z"},
+        roads: {status: "refreshed", checked_at: "2026-12-13T05:05:00Z"},
+        parking: {status: "refreshed", checked_at: "2026-12-13T05:05:00Z"}
+      }
+    },
+    vehicles: [], routes: [], trip_predictions: []
+  };
+  const alertsPayload = {
+    source_status: {alerts: {status: "refreshed", checked_at: "2026-12-13T05:05:00Z"}, roads: {status: "refreshed", checked_at: "2026-12-13T05:05:00Z"}},
+    alerts: [], road_events: []
+  };
+  const parkingPayload = {
+    source_status: {parking: {status: "refreshed", checked_at: "2026-12-13T05:05:00Z"}},
+    parking: {status: "DESTINATION_PAID_PARKING_PRESSURE"}
+  };
+  globalThis.fetch = async url => {
+    fetched.push(url);
+    if (url.includes("alerts-roads.json")) return Response.json(alertsPayload);
+    if (url.includes("parking-context.json")) return Response.json(parkingPayload);
+    return Response.json(livePayload);
+  };
+  try {
+    const pending1 = [];
+    // Even on minute :05 (not :01/:16/:31/:46), updated context files must mirror immediately.
+    await worker.scheduled({cron: "1-59/3 * * * *", scheduledTime: Date.parse("2026-12-13T05:05:10Z"), noRetry() {}}, env,
+      {waitUntil(promise) { pending1.push(promise); }});
+    await Promise.all(pending1);
+    assert.ok(stored.has("alerts-roads.json"));
+    assert.ok(stored.has("parking-context.json"));
+    assert.equal(fetched.length, 3);
+
+    fetched.length = 0;
+    const pending2 = [];
+    await worker.scheduled({cron: "1-59/3 * * * *", scheduledTime: Date.parse("2026-12-13T05:05:40Z"), noRetry() {}}, env,
+      {waitUntil(promise) { pending2.push(promise); }});
+    await Promise.all(pending2);
+    // Only live-transit.json is fetched to inspect; unchanged context files are not re-fetched.
+    assert.equal(fetched.length, 1);
+  } finally { globalThis.fetch = originalFetch; }
+});

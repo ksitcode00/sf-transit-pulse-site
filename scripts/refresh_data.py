@@ -1306,7 +1306,7 @@ def load_parking_inventory() -> list[dict[str, Any]]:
             pass
 
     query = """
-SELECT post_id, parking_space_id, latitude, longitude, street_name, street_num,
+SELECT :id, post_id, parking_space_id, latitude, longitude, street_name, street_num,
        active_meter_flag, on_offstreet_type, data_as_of
 WHERE post_id IS NOT NULL
   AND latitude IS NOT NULL
@@ -1333,6 +1333,8 @@ LIMIT 40000
             lon = float(row["longitude"])
         except (KeyError, TypeError, ValueError):
             continue
+        if not space_id and post_id:
+            space_id = f"{post_id}@{lat:.6f},{lon:.6f}"
         if (
             not space_id
             or not post_id
