@@ -98,3 +98,15 @@ test("context loader accepts slightly lagged valid context files and syncs their
   assert.doesNotMatch(app, /has not caught up with the transit snapshot/);
   assert.match(app, /if \(payload\.source_status\?\.\[name\]\)\s*\{\s*merged\.meta\.source_status\[name\] = payload\.source_status\[name\];/);
 });
+
+test("To-C commuter layout puts trip planning first and tucks explanatory copy behind disclosure", () => {
+  const journeyPos = html.indexOf('id="journey"');
+  const networkPos = html.indexOf('id="network"');
+  assert.ok(journeyPos !== -1 && networkPos !== -1 && journeyPos < networkPos, "Trip planner must appear above live network map");
+
+  const formPos = html.indexOf('id="trip-planner-form"');
+  const nearbyPos = html.indexOf('class="nearby-stops-card"');
+  assert.ok(formPos !== -1 && nearbyPos !== -1 && formPos < nearbyPos, "Planner form should precede nearby stops strip");
+
+  assert.match(html, /<details class="learn-more-sheet" id="about-app">[\s\S]*?id="method"/);
+});
