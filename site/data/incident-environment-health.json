@@ -2,14 +2,14 @@
   "schema_version": 1,
   "status": "HEALTHY",
   "reason": null,
-  "checked_at": "2026-12-16T21:58:16.513216+00:00",
-  "last_successful_at": "2026-12-16T21:58:15.722835+00:00",
-  "retained_coverage_end": "2026-12-14",
+  "checked_at": "2026-12-17T18:44:04.753862+00:00",
+  "last_successful_at": "2026-12-17T18:44:03.951056+00:00",
+  "retained_coverage_end": "2026-12-16",
   "source": {
-    "coverage_start": "2025-12-15",
-    "coverage_end": "2026-12-14",
-    "source_row_count": 95062,
-    "source_latitude_row_count": 90985,
-    "source_longitude_row_count": 90985
+    "coverage_start": "2025-12-17",
+    "coverage_end": "2026-12-16",
+    "source_row_count": 95170,
+    "source_latitude_row_count": 91094,
+    "source_longitude_row_count": 91094
   }
 }
